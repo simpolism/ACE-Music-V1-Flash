@@ -691,3 +691,47 @@ body.score-expanded { overflow:hidden }
 /* Musical time, ABC and shell commands always read from left to right. */
 [dir="rtl"] select { background-position:left 15px center }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
+/* Take notes belong to the recording; comparisons never rename it. */
+#take-nav,#take-seed { display:none }
+.take-row { display:flex; gap:8px; align-items:center; min-width:0 }
+.take-row button { flex:none; padding-inline:12px }
+#picks[aria-pressed=true] { background:var(--signal); color:white }
+#take-tools { display:grid; gap:10px; padding:12px; background:var(--base); border:1px solid var(--line); border-radius:var(--r-card); min-width:0 }
+#take-diff,.song-caption.changed { color:#aabfff; line-height:1.5; overflow-wrap:anywhere }
+#take-diff { max-height:9em; overflow:auto; font-size:14px; white-space:pre-wrap }
+#take-tools .take-row { flex-wrap:wrap }
+#take-tags { flex:1 1 120px }
+.song-open { grid-template-columns:minmax(0,1fr) }
+.song-facts { overflow:hidden; text-overflow:ellipsis }
+#detach { color:#aabfff; font-size:13px }
+@media (max-width:860px) {
+  #take-nav { display:flex; position:sticky; top:0; z-index:4; background:var(--base); padding:6px 10px; gap:5px; border-bottom:1px solid var(--line) }
+  #take-nav button { flex:1; font-size:14px; padding:0 4px; height:44px }
+  #take-nav button:active { background:var(--signal) }
+  .shell>section { scroll-margin-top:60px }
+  .history,.now,.stage,.library-tools { grid-template-columns:minmax(0,1fr) }
+  .top-right,.history .section-head { flex-wrap:wrap; max-width:100%; gap:6px }
+  .history .section-head select { min-width:0; flex:1; max-width:46% }
+  .top { position:relative }
+  .model { position:static }
+  .model-menu { left:12px; max-width:calc(100vw - 24px) }
+  .library-filters select { min-width:0; max-width:47% }
+  .history { min-height:calc(100dvh - 180px) }
+  .top-right button { padding-inline:9px }
+  #take-seed { display:flex; align-items:end; gap:8px }
+  #take-seed label:first-child { flex:1; min-width:0 }
+  #take-seed label:last-child { display:flex; align-items:center; gap:5px; min-height:44px; white-space:nowrap }
+  #hold-seed { width:18px; height:18px }
+  .compose textarea,.take-row input,#take-seed input { font-size:16px }
+  .compose textarea[name=caption] { min-height:160px }
+  .compose textarea[name=lyrics]:placeholder-shown:not(:focus) { height:50px; min-height:0 }
+  .song-rate { display:flex; padding-right:0; gap:0 }
+  .song-rate .rate,.song-actions .rate { width:42px; height:44px }
+  .take-row button,#roll-seed,#take-seed input[type=number],.song-actions button { min-height:44px }
+  .song-open { padding:10px 4px; gap:4px }
+  .song-caption.changed { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal }
+  .song { border-bottom:1px solid var(--line) }
+  .song-title { font-size:15px }
+  .song-caption,.song-facts { font-size:13px }
+  .playbar { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+}

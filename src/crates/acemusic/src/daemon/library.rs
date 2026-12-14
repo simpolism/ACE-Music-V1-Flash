@@ -106,6 +106,13 @@ fn prompt_text(value: &Value) -> String {
     }
 }
 
+fn take_params(mut options: Value) -> Value {
+    if let Some(obj) = options.as_object_mut() {
+        obj.remove("score");
+    }
+    options
+}
+
 pub fn song(options: &Value, input: &Value) -> Value {
     let mut title = String::new();
     for line in string(&options["lyrics"]).lines() {
@@ -190,7 +197,15 @@ impl App {
             {
                 continue;
             }
+            let number = store.take_number(&job.id).unwrap_or_default();
+            if get("picks") == "1" && public_song["rating"] != 1 {
+                continue;
+            }
             if !needle.is_empty()
+                && !public_song["tags"]
+                    .as_str()
+                    .is_some_and(|s| s.case_fold().collect::<String>().contains(&needle))
+                && !(get("takes") == "1" && needle == format!("#{number:03}"))
                 && ![
                     &public_song["title"],
                     &job.options["caption"],
@@ -211,6 +226,9 @@ impl App {
                 continue;
             }
             let mut row = public_song;
+            if get("takes") == "1" {
+                row["take"] = json!(number);
+            }
             row["id"] = json!(job.id);
             row["caption"] = json!(short(
                 &string(&job.options["caption"])
@@ -253,9 +271,21 @@ impl App {
                 })
         });
         let more = rows.len() > offset.saturating_add(20);
-        Ok(
-            json!({"sessions":rows.into_iter().skip(offset).take(20).collect::<Vec<_>>(),"more":more}),
-        )
+        let mut page: Vec<_> = rows.into_iter().skip(offset).take(20).collect();
+        if get("takes") == "1" {
+            for row in &mut page {
+                let id = row["id"].as_str().unwrap_or_default();
+                row["params"] = take_params(store.get(id)?.options);
+                if let Some(parent) = row["parent"].as_str()
+                    && let Some(number) = store.take_number(parent)
+                {
+                    let base = store.get(parent)?;
+                    row["from"] = json!(number);
+                    row["base"] = take_params(base.options);
+                }
+            }
+        }
+        Ok(json!({"sessions":page,"more":more}))
     }
 
     pub(super) fn collections(&self, changes: Option<Value>) -> Result<Value> {
@@ -417,6 +447,13 @@ impl App {
             }
             // Describing a song saves it, so it also moves up in the history.
             job.updated = now();
+        }
+        if let Some(tags) = data.get("tags") {
+            let tags = tags.as_str().context("Tags must be text")?.trim();
+            if tags.chars().count() > 512 {
+                bail!("Tags must fit 512 characters");
+            }
+            job.song["tags"] = json!(tags);
         }
         for key in ["title", "rating", "workspace"] {
             if data.get(key).is_some() {

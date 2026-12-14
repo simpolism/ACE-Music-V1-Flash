@@ -1,3 +1,4 @@
+import {delta} from "/takes.js";
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
 import {Score} from "/score.js";
@@ -446,8 +447,81 @@ function neighbour(step) {
 }
 
 // The current song's title, rating, cover and place in the library.
+const mobile=matchMedia("(max-width:860px)"), takes=new Map(), tagDrafts=new Map();
+const seedField=$("form").elements.seed, seedLabel=seedField.closest("label"), seedHome=seedLabel.parentNode;
+function placeSeed() { (mobile.matches?$("take-seed"):seedHome).prepend(seedLabel); }
+mobile.addEventListener("change",placeSeed);
+placeSeed();
+$("hold-seed").onchange=e=>{ if(!e.target.checked) seedField.value=-1; };
+seedField.addEventListener("input",()=>{ $("hold-seed").checked=true; });
+$("roll-seed").onclick=()=>{ $("hold-seed").checked=true; seedField.value=crypto.getRandomValues(new Uint32Array(1))[0]>>>1; };
+function jump(section) {
+  if(!mobile.matches) return;
+  showSongFull(false);
+  document.querySelector("."+section).scrollIntoView({block:"start"});
+}
+for(const b of $("take-nav").children) b.onclick=()=>jump(b.dataset.jump);
+let draftParent=null, pinned=null, likedOnly=false;
+const takeNo=n=>n?"#"+String(n).padStart(3,"0"):"";
+function branch(id) {
+  draftParent=id?{id,workspace}:null;
+  $("detach").hidden=!id;
+  $("detach").textContent=`From ${takeNo(takes.get(id)?.take)||"previous take"} · Start unrelated take ×`;
+}
+$("detach").onclick=()=>branch(null);
+$("picks").onclick=()=>{
+  likedOnly=!likedOnly;
+  $("picks").setAttribute("aria-pressed",String(likedOnly));
+  loadHistory();
+};
+function comparison(row) {
+  if(pinned?.id===row.id) return "Pinned baseline";
+  const base=pinned?.params||row.base;
+  if(!base) return "";
+  const changes=delta(base,row.params).join(" · ")||"Same compared inputs";
+  return `${pinned?"vs":"From"} ${takeNo(pinned?.take||row.from)}  ·  ${changes}`;
+}
+function showTake() {
+  const row=takes.get(active.id), tags=$("take-tags");
+  if(tags.dataset.id!==active.id || !tagDrafts.has(active.id)) {
+    if(tags.dataset.id!==active.id) $("save-tags").textContent="Save tags";
+    tags.dataset.id=active.id;
+    tags.value=tagDrafts.get(active.id)??active.song.tags??"";
+  }
+  $("take-diff").textContent=row?[takeNo(row.take),comparison(row)].filter(Boolean).join("   ·   "):"";
+  $("pin-take").disabled=!row && !pinned;
+  $("pin-take").textContent=pinned?`Unpin ${takeNo(pinned.take)}`:"Pin baseline";
+  $("take-ref").disabled=!row?.seconds;
+}
+$("take-tags").oninput=e=>{
+  $("save-tags").textContent="Save tags";
+  tagDrafts.set(e.target.dataset.id,e.target.value);
+};
+$("save-tags").onclick=async()=>{
+  const {value,dataset:{id}}=$("take-tags");
+  if(!id || id!==active?.id) return;
+  try {
+    await updateSong(id,{tags:value});
+    if(tagDrafts.get(id)===value) tagDrafts.delete(id);
+    if(id===active?.id) {
+      showTake();
+      if(!tagDrafts.has(id)) $("save-tags").textContent="Saved ✓";
+    }
+  } catch(e) { error(e.message); }
+};
+$("pin-take").onclick=()=>{
+  pinned=pinned?null:takes.get(active.id);
+  showTake();
+  loadHistory(false,historyOffset);
+};
+$("take-ref").onclick=()=>{
+  const row=takes.get(active.id);
+  if(row) { jump("compose"); setReference({id:row.id,title:row.title,seconds:row.seconds}); }
+};
 function showSong() {
   const song=active?.song;
+  $("take-tools").hidden=!song;
+  if(song) showTake();
   $("song-head").hidden=$("song-place").hidden=!song;
   if(!song) return;
   $("song-cover").src=$("bar-cover").src=song.cover;
@@ -467,7 +541,7 @@ async function updateSong(id, changes) {
   const song=await (await api(`/api/sessions/${id}/song`,changes)).json();
   if(versions.has(id)) versions.get(id).song=song;
   if(active?.id===id) showSong();
-  loadHistory();
+  loadHistory(false,historyOffset);
 }
 // Pressing the rating a song already has clears it.
 const rate=(id,current,value)=>updateSong(id,{rating:current===value?0:value}).then(()=>{
@@ -515,11 +589,12 @@ function showDay(heading) {
   }
   heading.querySelector(".day-count").textContent=count;
 }
-async function loadHistory(append=false) {
+async function loadHistory(append=false,keep=0) {
+  if(draftParent && draftParent.workspace!==workspace) branch(null);
   const request=++historyRequest;
   if(!append) { historyOffset=0; historyDay=undefined; }
   historyLoading=true;
-  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort});
+  const params=new URLSearchParams({q:$("history-query").value,offset:historyOffset,workspace,playlist,sort,takes:1,picks:likedOnly?1:0});
   try {
     const page=await (await api(`/api/sessions?${params}`)).json();
     if(request!==historyRequest) return;
@@ -569,15 +644,23 @@ async function loadHistory(append=false) {
       play.append(cover,mark);
       play.onclick=()=>playSong(item.id);
       title.className="song-title";
-      title.textContent=item.title;
+      takes.set(item.id,item);
+      if(active?.id===item.id && active.song) showTake();
+      if(draftParent?.id===item.id) branch(item.id);
+      title.textContent=`${takeNo(item.take)}  ${item.title}`;
       caption.className="song-caption";
-      caption.textContent=item.caption;
+      caption.textContent=comparison(item)||item.caption;
+      caption.classList.toggle("changed",!!(pinned||item.base));
       facts.className="song-facts";
       facts.textContent=item.status==="complete"?clock(item.seconds):`${clock(item.seconds)}  ${statusText(item.status)}`;
+      if(item.tags) facts.textContent+="   ·   "+item.tags;
       open.append(title,caption,facts);
       open.onclick=async()=>{
         autoplay=false;
-        try { openVersion(await (await api(`/api/sessions/${item.id}`)).json()); }
+        try {
+          if(active?.id!==item.id) openVersion(await (await api(`/api/sessions/${item.id}`)).json());
+          jump("stage");
+        }
         catch(e) { error(e.message); }
       };
       rating.className="song-rate";
@@ -608,7 +691,7 @@ async function loadHistory(append=false) {
   if(request===historyRequest) {
     historyLoading=false;
     // Keep loading while the list does not fill its box (folded days, tall windows).
-    if(historyMore && nearEnd()) loadHistory(true);
+    if(historyMore && (historyOffset<keep || nearEnd())) loadHistory(true,keep);
   }
 }
 
@@ -653,6 +736,9 @@ $("reuse-inputs").onclick=()=>{
   if(active.options.sampling) fillSampling(active.options.sampling);
   $("form").elements.output.value=!active.options.abc?"audio":active.options.music?"both":"score";
   showOutput();
+  $("hold-seed").checked=true;
+  branch(active.id);
+  jump("compose");
   flash($("reuse-inputs"),"history.reused");
 };
 
@@ -913,6 +999,7 @@ async function startSong(extra={}) {
     values.music=values.output!=="score";
     delete values.output;
     values.workspace=workspace;
+    if(draftParent?.workspace===workspace) values.take_parent=draftParent.id;
     values.streaming=form.elements.streaming.checked;
     Object.assign(values,extra);
     $("generate").disabled=true;
@@ -922,6 +1009,10 @@ async function startSong(extra={}) {
     if(autoplay) player.initialize().catch(()=>{});
     const before=performance.now();
     const version=await (await api("/api/sessions",values)).json();
+    if(values.workspace===workspace) branch(version.id);
+    if(mobile.matches && $("hold-seed").checked && seedField.value===values.seed && Number(values.seed)===-1) {
+      seedField.value=version.options.seed;
+    }
     openVersion(version,true);
     submitted=before;
     loadHistory();       // a batch queues further songs; they are listed in the history

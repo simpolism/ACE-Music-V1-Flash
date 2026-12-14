@@ -74,6 +74,11 @@ impl Job {
             "rating": self.song.get("rating").unwrap_or(&json!(0)),
             "workspace": self.song.get("workspace").unwrap_or(&json!("default")),
         });
+        for key in ["tags", "parent"] {
+            if let Some(value) = self.song.get(key) {
+                song[key] = value.clone();
+            }
+        }
         if !super::library::truthy(&song["title"]) {
             song["title"] = super::library::song(&self.options, &json!({}))["title"].clone();
         }
@@ -212,6 +217,10 @@ impl Store {
         self.sequences.remove(id);
         self.order.retain(|key| key != id);
         Ok(())
+    }
+
+    pub fn take_number(&self, id: &str) -> Option<u64> {
+        self.jobs.get(id).map(|saved| saved.order + 1)
     }
 
     pub fn jobs(&self) -> Result<Vec<Job>> {
@@ -554,6 +563,19 @@ mod tests {
         store.save(&job, vec![])?;
         store.recover()?;
         assert_eq!(store.get(&job.id)?.status, "failed");
+        Ok(())
+    }
+
+    #[test]
+    fn take_metadata_survives_restart() -> Result<()> {
+        let directory = TestDirectory::new();
+        let mut store = Store::open(&directory.0)?;
+        let mut take = job();
+        take.song = json!({"tags":"tight bass, winner", "parent":"abc"});
+        store.save(&take, vec![])?;
+        let public = Store::open(&directory.0)?.get(&take.id)?.public();
+        assert_eq!(public["song"]["tags"], take.song["tags"]);
+        assert_eq!(public["song"]["parent"], take.song["parent"]);
         Ok(())
     }
 

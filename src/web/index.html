@@ -66,6 +66,9 @@
       <select id="language" aria-label="Language" data-i18n-attr="aria-label:meta.language"></select>
     </div>
   </header>
+  <nav id="take-nav" aria-label="Studio">
+    <button data-jump="compose">Compose</button><button data-jump="history">Library</button><button data-jump="stage">Now playing</button>
+  </nav>
   <main class="shell">
     <section class="compose" aria-labelledby="compose-title">
       <div class="section-head"><h1 id="compose-title" data-i18n="compose.title">创作</h1><div class="head-tools">
@@ -81,6 +84,8 @@
         </div>
         <label><span data-i18n="compose.caption">描述</span><textarea dir="auto" name="caption" rows="5" required data-i18n-attr="placeholder:compose.caption.placeholder"></textarea></label>
         <label><span data-i18n="compose.lyrics">歌词</span><textarea dir="auto" name="lyrics" rows="9" placeholder="[Verse]"></textarea></label>
+        <div id="take-seed"><button type="button" id="roll-seed">Reroll</button><label><input type="checkbox" id="hold-seed" checked>Keep seed</label></div>
+        <button type="button" id="detach" hidden></button>
         <div class="switches">
           <div class="segment" id="output-choice" role="radiogroup" data-i18n-attr="aria-label:compose.output">
             <label><input type="radio" name="output" value="audio" checked><span data-i18n="compose.audio_only">音频</span></label>
@@ -146,7 +151,7 @@
         </div></details>
       </div>
       <div class="library-tools">
-        <input id="history-query" type="search" data-i18n-attr="placeholder:history.search;aria-label:history.search">
+        <div class="take-row"><input id="history-query" type="search" placeholder="Title, tag, prompt or #take" data-i18n-attr="aria-label:history.search"><button type="button" id="picks" aria-pressed="false">Liked</button></div>
         <div class="library-filters">
         <select id="playlist-filter" data-i18n-attr="aria-label:library.playlist"></select>
         <select id="sort" data-i18n-attr="aria-label:library.sort">
@@ -182,6 +187,11 @@
               <button id="change-cover" type="button" class="quiet" data-i18n="song.cover">换封面</button><input id="cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             </div>
           </div>
+        </div>
+        <div id="take-tools" hidden>
+          <div id="take-diff"></div>
+          <div class="take-row"><input id="take-tags" aria-label="Tags" placeholder="Tags: great bass, winner…" maxlength="512"><button id="save-tags">Save tags</button></div>
+          <div class="take-row"><button id="pin-take">Pin baseline</button><button id="take-ref">Use as reference</button></div>
         </div>
         <span id="frontier" class="figures"></span>
         <div class="song-place" id="song-place" hidden>

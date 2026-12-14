@@ -242,6 +242,16 @@ class NativeService(unittest.TestCase):
         statuses = [e["status"] for e in events if e["event"] == "status"]
         self.assertLess(statuses.index("pausing"), statuses.index("paused"))
 
+    def test_take_search(self):
+        a = self.call('/api/sessions', dict(caption='Bass', duration=0.1))
+        b = self.call('/api/sessions', dict(caption='Bass, bells', duration=0.1, take_parent=a['id']))
+        self.call(f"/api/sessions/{b['id']}/song", dict(tags='Bright, keeper'))
+        rows = self.call('/api/sessions?takes=1&q=keeper')['sessions']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['parent'], a['id'])
+        self.assertEqual(rows[0]['take'], 2)
+        self.assertEqual(rows[0]['base']['caption'], 'Bass')
+
     def test_persistence_collections_prompts_and_restart(self):
         song = self.call("/api/sessions", dict(caption="Morning", duration=0.1))
         key = song["id"]

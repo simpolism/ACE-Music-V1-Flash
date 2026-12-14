@@ -209,7 +209,9 @@ impl App {
         Ok(())
     }
 
-    fn create(&self, input: Value) -> Result<Value> {
+    fn create(&self, mut input: Value) -> Result<Value> {
+        // Lineage belongs to the library, never to the inference request.
+        let parent = input.as_object_mut().and_then(|o| o.remove("take_parent"));
         let _admission = self.admission.lock().unwrap();
         self.require_ready()?;
         let first = self.engine().call("normalize", input.clone())?;
@@ -263,7 +265,12 @@ impl App {
             });
         }
         let mut store = self.store.lock().unwrap();
-        for job in &jobs {
+        for job in &mut jobs {
+            if let Some(id) = parent.as_ref().and_then(Value::as_str)
+                && store.take_number(id).is_some()
+            {
+                job.song["parent"] = json!(id);
+            }
             store.save(job, Vec::new())?;
         }
         drop(store);
