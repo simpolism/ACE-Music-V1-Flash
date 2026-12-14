@@ -692,7 +692,10 @@ body.score-expanded { overflow:hidden }
 [dir="rtl"] select { background-position:left 15px center }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 /* Take notes belong to the recording; comparisons never rename it. */
-#take-nav,#take-seed { display:none }
+#take-nav,#take-seed,#tag-chips:empty { display:none }
+#tag-chips { display:flex; flex-wrap:wrap; gap:6px }
+#tag-chips button { max-width:100%; overflow:hidden; text-overflow:ellipsis; padding:0 12px; min-height:40px }
+#tag-chips button[aria-pressed=true] { background:#243e80; color:white }
 .take-row { display:flex; gap:8px; align-items:center; min-width:0 }
 .take-row button { flex:none; padding-inline:12px }
 #picks[aria-pressed=true] { background:var(--signal); color:white }
@@ -723,7 +726,18 @@ body.score-expanded { overflow:hidden }
   #take-seed label:last-child { display:flex; align-items:center; gap:5px; min-height:44px; white-space:nowrap }
   #hold-seed { width:18px; height:18px }
   .compose textarea,.take-row input,#take-seed input { font-size:16px }
-  .compose textarea[name=caption] { min-height:160px }
+  .compose textarea[name=caption] { min-height:160px; font-family:ui-monospace,monospace }
+  #take-seed label:first-child span { display:none }
+  #take-seed label:first-child::before { content:"Seed" }
+  #take-seed:has(#hold-seed:not(:checked)) label:first-child::before { content:"Random seed" }
+  .playbar { grid-template-columns:minmax(0,1fr) auto auto; column-gap:4px; padding-inline:10px }
+  .bar-tools { display:flex; grid-column:2; grid-row:1; gap:0 }
+  .bar-tools #back-audio,.bar-tools #replay { display:none }
+  .bar-buttons { grid-column:3; grid-row:1; gap:0 }
+  .bar-song { gap:8px }
+  .bar-tools .rate,.bar-buttons button,.song-rate .rate { min-width:44px; height:44px }
+  .bar-progress { grid-row:2 }
+  @media (max-width:370px) { #bar-cover-play { display:none } }
   .compose textarea[name=lyrics]:placeholder-shown:not(:focus) { height:50px; min-height:0 }
   .song-rate { display:flex; padding-right:0; gap:0 }
   .song-rate .rate,.song-actions .rate { width:42px; height:44px }

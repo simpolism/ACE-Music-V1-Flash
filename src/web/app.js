@@ -1,4 +1,4 @@
-import {delta} from "/takes.js";
+import {delta,heldSeed,related} from "/takes.js";
 import {renderTimeline} from "/stage-timeline.js";
 import {AudioPlayer, clock, startsPlayback} from "/player.js";
 import {Score} from "/score.js";
@@ -449,12 +449,28 @@ function neighbour(step) {
 // The current song's title, rating, cover and place in the library.
 const mobile=matchMedia("(max-width:860px)"), takes=new Map(), tagDrafts=new Map();
 const seedField=$("form").elements.seed, seedLabel=seedField.closest("label"), seedHome=seedLabel.parentNode;
-function placeSeed() { (mobile.matches?$("take-seed"):seedHome).prepend(seedLabel); }
+const hold=$("hold-seed"), roll=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+function syncSeed() {
+  const fixed=mobile.matches && hold.checked;
+  seedField.min=fixed?"0":"-1";
+  seedField.required=fixed;
+  if(fixed) seedField.value=heldSeed(seedField.value,roll);
+  else if(mobile.matches) seedField.value=-1;
+}
+function placeSeed() {
+  (mobile.matches?$("take-seed"):seedHome).prepend(seedLabel);
+  syncSeed();
+}
 mobile.addEventListener("change",placeSeed);
 placeSeed();
-$("hold-seed").onchange=e=>{ if(!e.target.checked) seedField.value=-1; };
-seedField.addEventListener("input",()=>{ $("hold-seed").checked=true; });
-$("roll-seed").onclick=()=>{ $("hold-seed").checked=true; seedField.value=crypto.getRandomValues(new Uint32Array(1))[0]>>>1; };
+hold.onchange=syncSeed;
+seedField.oninput=()=>{
+  if(!mobile.matches) return;
+  hold.checked=seedField.value!=="-1";
+  seedField.min=hold.checked?"0":"-1";
+};
+seedField.onchange=syncSeed;
+$("roll-seed").onclick=()=>{ hold.checked=true; seedField.value=roll(); syncSeed(); };
 function jump(section) {
   if(!mobile.matches) return;
   showSongFull(false);
@@ -476,13 +492,39 @@ $("picks").onclick=()=>{
 };
 function comparison(row) {
   if(pinned?.id===row.id) return "Pinned baseline";
-  const base=pinned?.params||row.base;
+  const peer=!pinned && !row.base && related(row.previous?.caption,row.params.caption);
+  const base=pinned?.params||row.base||(peer && row.previous);
   if(!base) return "";
   const changes=delta(base,row.params).join(" · ")||"Same compared inputs";
-  return `${pinned?"vs":"From"} ${takeNo(pinned?.take||row.from)}  ·  ${changes}`;
+  const label=pinned?"vs pinned":peer?"Same seed vs":"From";
+  return `${changes}  ·  ${label} ${takeNo(pinned?.take||row.from||row.peer)}`;
+}
+const splitTags=value=>(value||"").split(",").map(t=>t.trim()).filter(Boolean);
+function showChips() {
+  const tags=$("take-tags"), chips=$("tag-chips"), current=new Set(splitTags(tags.value));
+  const recent=new Set([...takes.values()].flatMap(t=>splitTags(t.tags)));
+  chips.replaceChildren();
+  for(const label of [...recent].slice(0,8)) {
+    const chip=document.createElement("button");
+    chip.type="button";
+    chip.textContent=label;
+    chip.setAttribute("aria-pressed",String(current.has(label)));
+    chip.onclick=()=>{
+      if($("save-tags").disabled) return;
+      const next=new Set(splitTags(tags.value));
+      if(!next.delete(label)) next.add(label);
+      const value=[...next].join(", ");
+      if(value.length>tags.maxLength) return error("Tags must fit 512 characters");
+      tags.value=value;
+      tags.dispatchEvent(new Event("input"));
+      $("save-tags").click();
+    };
+    chips.append(chip);
+  }
 }
 function showTake() {
   const row=takes.get(active.id), tags=$("take-tags");
+  $("bar-title").textContent=[takeNo(row?.take),active.song.title].filter(Boolean).join(" · ");
   if(tags.dataset.id!==active.id || !tagDrafts.has(active.id)) {
     if(tags.dataset.id!==active.id) $("save-tags").textContent="Save tags";
     tags.dataset.id=active.id;
@@ -492,22 +534,27 @@ function showTake() {
   $("pin-take").disabled=!row && !pinned;
   $("pin-take").textContent=pinned?`Unpin ${takeNo(pinned.take)}`:"Pin baseline";
   $("take-ref").disabled=!row?.seconds;
+  showChips();
 }
 $("take-tags").oninput=e=>{
   $("save-tags").textContent="Save tags";
   tagDrafts.set(e.target.dataset.id,e.target.value);
+  showChips();
 };
 $("save-tags").onclick=async()=>{
   const {value,dataset:{id}}=$("take-tags");
   if(!id || id!==active?.id) return;
   try {
+    $("save-tags").disabled=true;
     await updateSong(id,{tags:value});
+    if(takes.has(id)) takes.get(id).tags=value;
     if(tagDrafts.get(id)===value) tagDrafts.delete(id);
     if(id===active?.id) {
       showTake();
       if(!tagDrafts.has(id)) $("save-tags").textContent="Saved ✓";
     }
   } catch(e) { error(e.message); }
+  finally { $("save-tags").disabled=false; }
 };
 $("pin-take").onclick=()=>{
   pinned=pinned?null:takes.get(active.id);
@@ -532,7 +579,7 @@ function showSong() {
   $("previous").disabled=!neighbour(-1);
   $("next").disabled=!neighbour(1);
   if(document.activeElement!==$("song-title")) $("song-title").value=song.title;
-  $("bar-title").textContent=song.title;
+
   $("song-like").setAttribute("aria-pressed",String(song.rating>0));
   $("song-dislike").setAttribute("aria-pressed",String(song.rating<0));
   $("song-workspace").value=song.workspace;
@@ -647,10 +694,11 @@ async function loadHistory(append=false,keep=0) {
       takes.set(item.id,item);
       if(active?.id===item.id && active.song) showTake();
       if(draftParent?.id===item.id) branch(item.id);
-      title.textContent=`${takeNo(item.take)}  ${item.title}`;
+      title.textContent=`${pinned?.id===item.id?"📌 ":""}${takeNo(item.take)}  ${item.title}`;
       caption.className="song-caption";
-      caption.textContent=comparison(item)||item.caption;
-      caption.classList.toggle("changed",!!(pinned||item.base));
+      const diff=comparison(item);
+      caption.textContent=diff||item.caption;
+      caption.classList.toggle("changed",!!diff);
       facts.className="song-facts";
       facts.textContent=item.status==="complete"?clock(item.seconds):`${clock(item.seconds)}  ${statusText(item.status)}`;
       if(item.tags) facts.textContent+="   ·   "+item.tags;
@@ -679,6 +727,7 @@ async function loadHistory(append=false,keep=0) {
       li.append(play,open,rating);
       list.append(li);
     }
+    if(active?.song) showChips();
     historyOffset+=page.sessions.length;
     historyMore=page.more;
     list.querySelectorAll(".day").forEach(showDay);
@@ -736,7 +785,8 @@ $("reuse-inputs").onclick=()=>{
   if(active.options.sampling) fillSampling(active.options.sampling);
   $("form").elements.output.value=!active.options.abc?"audio":active.options.music?"both":"score";
   showOutput();
-  $("hold-seed").checked=true;
+  hold.checked=true;
+  syncSeed();
   branch(active.id);
   jump("compose");
   flash($("reuse-inputs"),"history.reused");
@@ -991,6 +1041,7 @@ async function startSong(extra={}) {
   for (const field of [form.elements.duration, form.elements.max_duration]) {
     if (field.validity.rangeOverflow) field.value = field.max;
   }
+  syncSeed();
   if(!form.reportValidity()) return;
   try {
     error("");
@@ -1010,9 +1061,6 @@ async function startSong(extra={}) {
     const before=performance.now();
     const version=await (await api("/api/sessions",values)).json();
     if(values.workspace===workspace) branch(version.id);
-    if(mobile.matches && $("hold-seed").checked && seedField.value===values.seed && Number(values.seed)===-1) {
-      seedField.value=version.options.seed;
-    }
     openVersion(version,true);
     submitted=before;
     loadHistory();       // a batch queues further songs; they are listed in the history

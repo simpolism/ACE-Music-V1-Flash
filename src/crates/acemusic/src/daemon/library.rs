@@ -179,6 +179,10 @@ impl App {
             )
         };
         let mut rows = Vec::new();
+        // Store order is creation order. Look up peers before filtering or sorting;
+        // this is a comparison only and never writes inferred ancestry.
+        let mut last = HashMap::new();
+        let mut peers = HashMap::new();
         for job in store.jobs()? {
             if let Some(checkpoint) = &job.checkpoint
                 && !self.root.join(&job.id).join(checkpoint).is_file()
@@ -188,6 +192,13 @@ impl App {
             let public_song = job.public()["song"].clone();
             if !get("workspace").is_empty() && public_song["workspace"] != get("workspace") {
                 continue;
+            }
+            if get("takes") == "1"
+                && let Some(seed) = job.options["seed"].as_u64()
+                && let Some(id) =
+                    last.insert((public_song["workspace"].to_string(), seed), job.id.clone())
+            {
+                peers.insert(job.id.clone(), id);
             }
             if let Some(members) = &members
                 && !members
@@ -274,6 +285,15 @@ impl App {
         let mut page: Vec<_> = rows.into_iter().skip(offset).take(20).collect();
         if get("takes") == "1" {
             for row in &mut page {
+                let id = row["id"].as_str().unwrap_or_default();
+                if row["parent"].is_null()
+                    && let Some(peer) = peers.get(id)
+                {
+                    let number = store.take_number(peer);
+                    let previous = take_params(store.get(peer)?.options);
+                    row["peer"] = json!(number);
+                    row["previous"] = previous;
+                }
                 let id = row["id"].as_str().unwrap_or_default();
                 row["params"] = take_params(store.get(id)?.options);
                 if let Some(parent) = row["parent"].as_str()

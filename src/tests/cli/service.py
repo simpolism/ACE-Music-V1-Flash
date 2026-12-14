@@ -242,6 +242,14 @@ class NativeService(unittest.TestCase):
         statuses = [e["status"] for e in events if e["event"] == "status"]
         self.assertLess(statuses.index("pausing"), statuses.index("paused"))
 
+    def test_take_peer(self):
+        for caption in ["Bass", "Bass, chimes"]:
+            self.call("/api/sessions", dict(caption=caption, seed=42, duration=0.1))
+        row = self.call("/api/sessions?takes=1&q=chimes")["sessions"][0]
+        self.assertNotIn("parent", row)
+        self.assertEqual(row["peer"], 1)
+        self.assertEqual(row["previous"]["caption"], "Bass")
+
     def test_take_search(self):
         a = self.call('/api/sessions', dict(caption='Bass', duration=0.1))
         b = self.call('/api/sessions', dict(caption='Bass, bells', duration=0.1, take_parent=a['id']))
