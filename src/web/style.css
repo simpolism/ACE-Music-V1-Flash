@@ -692,6 +692,11 @@ body.score-expanded { overflow:hidden }
 [dir="rtl"] select { background-position:left 15px center }
 [dir="rtl"] :is(.track, #seek-score, #timeline, pre, code) { direction:ltr }
 /* Take notes belong to the recording; comparisons never rename it. */
+#plan-panel,#manual-plan { display:grid; gap:12px; min-width:0 }
+#plan-panel { padding:14px; background:var(--base); border-radius:var(--r-card) }
+#plan-help { margin:0; color:#aabfff; font-size:13px; line-height:1.5 }
+#manual-plan textarea { font:16px/1.45 ui-monospace,monospace }
+#plan-fields label { min-width:0 }
 #take-nav,#take-seed,#tag-chips:empty { display:none }
 #tag-chips { display:flex; flex-wrap:wrap; gap:6px }
 #tag-chips button { max-width:100%; overflow:hidden; text-overflow:ellipsis; padding:0 12px; min-height:40px }

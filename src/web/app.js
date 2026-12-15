@@ -773,6 +773,47 @@ setupPrompts();
 $("song-prompt-save").onclick=()=>{
   if(active) savePrompt({caption:active.options.caption,lyrics:active.options.lyrics,name:$("song-title").value},$("song-prompt-save"));
 };
+const planMode=$("plan-mode"), inputs=$("form").elements;
+const planKeys=["bpm","duration","keyscale","timesignature"];
+const homes=planKeys.map(key=>{
+  const label=inputs[key].closest("label"), anchor=document.createComment(key);
+  label.before(anchor);
+  return {label,anchor};
+});
+function showPlanMode() {
+  const manual=planMode.value==="manual";
+  $("plan-panel").hidden=planMode.value==="auto";
+  $("manual-plan").hidden=!manual;
+  $("plan-help").textContent=manual?
+    "The original description stays in context. This caption goes to the music model and renderer. Choose Audio to skip score writing too. Meter is beats per bar; use unknown for instrumental.":
+    "Your description becomes the plan caption. ACE fills in any missing musical settings.";
+  for(const {label,anchor} of homes) {
+    if(manual) $("plan-fields").append(label);
+    else anchor.after(label);
+  }
+  for(const key of planKeys) inputs[key].required=manual;
+  for(const field of [inputs.plan_caption,inputs.plan_language]) {
+    field.disabled=!manual;
+    field.required=manual;
+  }
+}
+planMode.onchange=()=>{
+  if(planMode.value==="manual" && !inputs.plan_caption.value) inputs.plan_caption.value=inputs.caption.value;
+  showPlanMode();
+};
+$("copy-description").onclick=()=>{ inputs.plan_caption.value=inputs.caption.value; };
+showPlanMode();
+$("reuse-plan").onclick=()=>{
+  if(!active?.savedPlan) return;
+  const plan=active.savedPlan;
+  $("reuse-inputs").click();
+  planMode.value="manual";
+  inputs.plan_caption.value=plan.caption||active.options.caption;
+  inputs.plan_language.value=plan.language||"unknown";
+  for(const key of planKeys) inputs[key].value=plan[key]??"";
+  showPlanMode();
+  planMode.scrollIntoView({block:"center"});
+};
 $("reuse-inputs").onclick=()=>{
   if(!active) return;
   for(const [key,value] of Object.entries(active.options)) {
@@ -782,6 +823,10 @@ $("reuse-inputs").onclick=()=>{
     else if(key==="sampler" && ["euler","euler50"].includes(value)) field.value="euler16";
     else field.value=value??"";
   }
+  planMode.value=active.options.plan_mode||"auto";
+  inputs.plan_caption.value=active.options.plan_caption||"";
+  inputs.plan_language.value=active.options.plan_language||"unknown";
+  showPlanMode();
   if(active.options.sampling) fillSampling(active.options.sampling);
   $("form").elements.output.value=!active.options.abc?"audio":active.options.music?"both":"score";
   showOutput();
@@ -868,6 +913,10 @@ async function consume(event, version, token) {
       }).catch(()=>{});
     }
     drawTimeline();
+  }
+  if(event.event==="metadata") {
+    version.savedPlan=event.metadata;
+    if(active===version) $("reuse-plan").disabled=false;
   }
   if (event.event==="metadata"||event.event==="metadata_preview") setMetadata(event.metadata);
   if (event.event==="abc") {
@@ -1008,6 +1057,7 @@ function openVersion(version, fresh=false) {
   submitted=fresh?performance.now():0;
   changeState(version.status);
   $("reuse-inputs").disabled=false;
+  $("reuse-plan").disabled=!version.savedPlan;
   watch(version,++epoch);
 }
 
@@ -1046,6 +1096,7 @@ async function startSong(extra={}) {
   try {
     error("");
     const values=Object.fromEntries(new FormData(form));
+    if(values.plan_mode==="auto") delete values.plan_mode;
     values.abc=values.output!=="audio";
     values.music=values.output!=="score";
     delete values.output;

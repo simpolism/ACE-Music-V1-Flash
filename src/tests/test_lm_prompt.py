@@ -49,6 +49,29 @@ class ScriptedLM(LMStages):
 
 
 class PromptTest(unittest.TestCase):
+    def test_authored_plans(self):
+        for mode in ['manual', 'verbatim']:
+            lm, events = ScriptedLM(), []
+            lm.PLAN = [line if not line.startswith('caption:') else 'caption: old\n  continuation' for line in lm.PLAN]
+            raw = 'FM: "bells" #1\nbright, fast'
+            opts = validate_options(dict(caption='Jazz' if mode=='manual' else raw, abc=False,
+                plan_mode=mode, plan_caption=raw, plan_language='unknown', bpm=125, duration=8,
+                keyscale='F# minor', timesignature=4))
+            with TemporaryDirectory() as path:
+                lm.run({'options': opts, 'cancel': str(Path(path)/'cancel')},
+                       lambda event, **v: events.append((event,v)))
+            condition = next(v['condition'] for e,v in events if e=='metadata')
+            self.assertEqual(condition['caption'],raw)
+            self.assertFalse(any('caption: "FM' in prefix for prefix in lm.starts))
+            self.assertEqual(bool(lm.starts),mode=='verbatim')
+            self.assertIn('F# minor',lm.prompts[-1])
+            if mode=='manual':
+                self.assertEqual(len(lm.prompts),1)
+                self.assertIn('Jazz',lm.prompts[0])
+                self.assertIn('language: unknown',lm.prompts[0])
+        with self.assertRaises(ValueError):
+            validate_options(dict(caption='test',plan_mode='manual'))
+
     def test_requested_values_set_the_plan(self):
         lm, events = ScriptedLM(), []
         options = validate_options(

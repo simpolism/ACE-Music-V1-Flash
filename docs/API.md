@@ -201,6 +201,8 @@ curl -s -X POST $ACE/api/sessions -d '{
 | `abc` | boolean | `true`: write a score before the music |
 | `music` | boolean | `false`: write the score only, no audio |
 | `score` | text | An ABC score to follow instead of writing one. Its tempo, key and metre go into the plan. |
+| `plan_mode` | text | `auto` (default), `verbatim` (replace the planned caption with the trimmed description after planning), or `manual` (no plan sampling). Set `abc: false` without a score for direct music tokens. |
+| `plan_caption`, `plan_language` | text | Manual only. Required alongside `bpm`, `duration`, `keyscale` and `timesignature` (beats per bar). Use `unknown` for instrumental. `caption` is still the original description in the chat context. |
 | `bpm`, `keyscale`, `timesignature` | number, text, number | Replace the plan's tempo, key (`"B♭ major"`) and beats per bar |
 | `streaming` | boolean | `false`: render the audio once at the end. Default `true`. |
 | `batch` | integer | Number of songs to start, with seeds `seed`, `seed + 1`, … |

@@ -125,6 +125,31 @@ def validate_options(values: dict) -> dict:
     if not 1 <= out["cfg_scale"] <= 20:
         raise ValueError("DiT guidance scale must be between 1 and 20")
     out["sampling"] = validate_sampling(values)
+    mode = values.get("plan_mode", "auto")
+    if mode not in ("auto", "verbatim", "manual"):
+        raise ValueError("Unknown plan mode")
+    if mode != "auto":
+        from .lm.contract import usable_caption
+
+        out["plan_mode"] = mode
+        caption = usable_caption(values.get("plan_caption") if mode == "manual" else out["caption"])
+        if not caption or len(caption) > 4096:
+            raise ValueError("Provide a plan caption of up to 4096 characters")
+        fields = [caption]
+        if mode == "manual":
+            language = str(values.get("plan_language") or "").strip()
+            if not all((out["duration"], out["bpm"], out["keyscale"], out["timesignature"], language)):
+                raise ValueError("Manual plans need BPM, duration, key, beats per bar and language")
+            if not re.fullmatch(r"[1-9][0-9]?", out["timesignature"]):
+                raise ValueError("Enter beats per bar as a number, e.g. 4 for 4/4")
+            if any(len(v) > 80 or v == "N/A" for v in (language, out["keyscale"])):
+                raise ValueError("Check plan key and language")
+            if float(values["duration"]) != out["duration"]:
+                raise ValueError("Manual duration exceeds the maximum")
+            out.update(plan_caption=caption, plan_language=language)
+            fields.extend([language, out["keyscale"]])
+        if any(re.search(r"</?(?:think|abc)>|<\|", v) for v in fields):
+            raise ValueError("Plan fields cannot contain model control markers")
     # A given musical score (ABC), for a cover: the language model writes its plan, then takes
     # this score in place of writing one, and goes on to the music tokens.
     score = str(values.get("score") or "").strip()

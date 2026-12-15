@@ -120,6 +120,21 @@ def completed_abc_prefix(text):
     return text[: header.end() + boundary]
 
 
+def authored_plan(fields):
+    """Serialize the six fields in training order, without accepting raw YAML."""
+    import yaml
+
+    ordered = {k: fields[k] for k in PLAN_FIELDS if k in fields}
+    for key in ("duration", "bpm", "timesignature"):
+        value = ordered.get(key)
+        if isinstance(value, float) and value.is_integer():
+            ordered[key] = int(value)
+        elif key == "timesignature" and isinstance(value, str) and value.isdecimal():
+            ordered[key] = int(value)
+    body = yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True, width=100000)
+    return "<think>\n" + body + "</think>"
+
+
 def given_plan_prefix(text, given):
     """Where the plan written so far departs from the given field values.
 
@@ -384,6 +399,8 @@ class LMStages:
                 if lines != preview_lines:
                     preview_lines = lines
                     metadata = completed_metadata(text, contract.parse_cot_metadata)
+                    if o.get("plan_mode") == "verbatim":
+                        metadata["caption"] = o["caption"]
                     if metadata != preview:
                         preview = metadata
                         fields["metadata"] = metadata
@@ -415,17 +432,21 @@ class LMStages:
                 log.debug(
                     "stage {}: sampling at most {} tokens from {} in the prefix", stage, limit, len(state["prefix"])
                 )
-                reason, stop = self.sample(
-                    state,
-                    seed=(
-                        contract.cot_retry_seed(seed, state.get("attempt", 0))
-                        if stage == "plan"
-                        else seed + int(stage == "music")
-                    ),
-                    limit=limit,
-                    cancel=cancel,
-                    emit=stage_event,
-                )
+                manual = stage == "plan" and o.get("plan_mode") == "manual"
+                if manual:
+                    reason, stop = "given", None
+                else:
+                    reason, stop = self.sample(
+                        state,
+                        seed=(
+                            contract.cot_retry_seed(seed, state.get("attempt", 0))
+                            if stage == "plan"
+                            else seed + int(stage == "music")
+                        ),
+                        limit=limit,
+                        cancel=cancel,
+                        emit=stage_event,
+                    )
                 ended = perf_counter()
                 # Capture the LM's own clock. The coordinator may still be rendering audio
                 # when it reads this packet, especially when several songs share a worker.
@@ -462,10 +483,14 @@ class LMStages:
                     if stop == self.think_id and (not state["ids"] or state["ids"][-1] != self.think_id):
                         state["ids"].append(self.think_id)
                     try:
-                        plan, complete = contract.extract_cot(self.decode(state["ids"]))
+                        if manual:
+                            plan = authored_plan(dict(o, caption=o["plan_caption"], language=o["plan_language"]))
+                            complete = True
+                        else:
+                            plan, complete = contract.extract_cot(self.decode(state["ids"]))
                         if not complete:
                             raise ValueError("The language model did not close the plan")
-                        forced = given_plan_prefix(plan, given)
+                        forced = None if manual else given_plan_prefix(plan, given)
                         if forced is not None:
                             # The model goes on from the given field, written as given.
                             state["ids"] = self.encode(forced)
@@ -479,6 +504,8 @@ class LMStages:
                         else:
                             _, duration = contract.automatic_code_generation_budget(meta, units_per_second=1)
                     except (ValueError, TypeError):
+                        if manual:
+                            raise
                         attempt = state.get("attempt", 0) + 1
                         if attempt >= 5:
                             raise
@@ -494,6 +521,11 @@ class LMStages:
                     if duration != contract.inferred_duration_seconds(meta, units_per_second=1):
                         # A plan longer than the song may be is shortened to the maximum.
                         plan = contract.replace_cot_duration(plan, duration, units_per_second=1)
+                        meta = contract.parse_cot_metadata(plan)
+                    if o.get("plan_mode") == "verbatim":
+                        # Replace the entire scalar after planning. Resuming after a quoted
+                        # caption can cause the LM to append an invalid continuation line.
+                        plan = authored_plan(dict(meta, caption=o["caption"]))
                         meta = contract.parse_cot_metadata(plan)
                     condition = {
                         "caption": meta.get("caption") or o["caption"],
