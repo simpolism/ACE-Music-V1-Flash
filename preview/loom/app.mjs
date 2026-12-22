@@ -75,7 +75,9 @@ function tick(){
 function choose(id){
   pause();selected=id;save();render();play(lead());
 }
-function render(){
+let layoutWidth,layoutHeight;
+function drawMap(){
+  layoutWidth=pan.clientWidth;layoutHeight=pan.clientHeight;
   const ids=path(), leaves=t.leaves(), coords=[], width=Math.max(102,Math.floor((pan.clientWidth-8)/3));
   const gap=Math.max(70,Math.min(100,(pan.clientHeight-32)/leaves.length));
   const height=Math.max(pan.clientHeight,32+gap*leaves.length);
@@ -89,22 +91,36 @@ function render(){
   const cols=Math.max(...coords.map(c=>c.x));
   map.style.width=cols+width-4+'px';map.style.height=height+'px';
   let grid='',links='';
-  for(let x=12,i=0;x<=cols;x+=width,i++)grid+=`<span class="tick" style="left:${x}px">${i*4}s</span>`;
+  for(let x=12,i=0;x<=cols;x+=width,i++)grid+=`<span class="tick" style="position:absolute;left:${x}px">${i*4}s</span>`;
   coords.forEach(({x,y},id)=>{
     if(!id)return;
     const py=coords[t.parents[id]].y;
     links+=`<path d="M${x-25} ${py} C${x-7} ${py} ${x-17} ${y} ${x} ${y}" stroke="${ids.includes(id)?'#c1fb79':'#57718b'}"/>`;
   });
-  map.innerHTML=grid+`<svg width="100%" height="100%" fill="none" stroke-width="2">${links}</svg>`;
+  let guides=$('guides');
+  if(!guides){
+    map.innerHTML='<div id="guides" style="inset:0;pointer-events:none"></div><div id="cursor"></div>';
+    guides=$('guides');
+    $('cursor').style.zIndex=1;
+  }
+  guides.innerHTML=grid+`<svg width="100%" height="100%" fill="none" stroke-width="2">${links}</svg>`;
   coords.forEach(({x,y},id)=>{
-    const el=document.createElement('button');el.id='n'+id;
+    let el=$('n'+id);
+    if(!el){
+      el=document.createElement('button');el.id='n'+id;
+      el.ariaLabel='Audition '+name(id);el.onclick=()=>choose(id);
+      el.innerHTML=`${name(id)}<svg viewBox="0 0 112 24" preserveAspectRatio="none"><path d="${sound(id).d}" stroke="currentColor" stroke-width="1.4"/></svg>`;
+      map.append(el);
+    }
+    const label=name(id)+(stars.has(id)?' ★':'');
+    if(el.firstChild.data!==label)el.firstChild.data=label;
     el.className='wave '+(id===selected?'chosen':ids.includes(id)?'on':'');
     el.style.cssText=`left:${x}px;top:${y}px;width:${width-24}px`;
-    el.ariaLabel='Audition '+name(id);el.onclick=()=>choose(id);
-    el.innerHTML=`${name(id)}${stars.has(id)?' ★':''}<svg viewBox="0 0 112 24" preserveAspectRatio="none"><path d="${sound(id).d}" stroke="currentColor" stroke-width="1.4"/></svg>`;
-    map.append(el);
   });
-  map.insertAdjacentHTML('beforeend','<div id="cursor"></div>');
+}
+function render(){
+  drawMap();
+  const ids=path();
   $('path').textContent=ids.map(name).join(' → ');$('path').scrollLeft=$('path').scrollWidth;
   $('seek').max=duration();$('end').textContent=time(duration());
   $('star').textContent=stars.has(selected)?'★':'☆'; $('star').ariaPressed=String(stars.has(selected));
@@ -150,4 +166,11 @@ if(live){
   $('more').onclick=()=>branch(true);$('grow').onclick=()=>branch(false);
   document.querySelector('footer').inert=false;
 }
-new ResizeObserver(render).observe(pan);render();
+render();
+// Ignore rounding jitter. Resizing must never replace a pressed button,
+// scroll the selection back into view or rewrite the controls around the map.
+new ResizeObserver(()=>{
+  if(Math.abs(pan.clientWidth-layoutWidth)<3 && Math.abs(pan.clientHeight-layoutHeight)<3)return;
+  drawMap();
+  if(!source)tick();
+}).observe(pan);
