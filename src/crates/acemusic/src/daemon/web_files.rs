@@ -1,7 +1,12 @@
 //! The web page's files, compiled into the program, and a version that changes when any of them does.
 
 /// Every file `static_file` serves.
-const STATIC_PATHS: [&str; 17] = [
+const STATIC_PATHS: [&str; 22] = [
+    "/loom/",
+    "/loom/app.mjs",
+    "/loom/tree.mjs",
+    "/loom/live.mjs",
+    "/loom/style.css",
     "/",
     "/app.js",
     "/takes.js",
@@ -109,6 +114,11 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
             include_bytes!("../../../../web/vendor/abcjs-basic-min.js"),
         ),
         "/logo.jpg" => ("image/jpeg", include_bytes!("../../../../web/logo.jpg")),
+        "/loom/" => ("text/html; charset=utf-8", include_bytes!("../../../../../preview/loom/live.html")),
+        "/loom/app.mjs" => ("text/javascript; charset=utf-8", include_bytes!("../../../../../preview/loom/app.mjs")),
+        "/loom/tree.mjs" => ("text/javascript; charset=utf-8", include_bytes!("../../../../../preview/loom/tree.mjs")),
+        "/loom/live.mjs" => ("text/javascript; charset=utf-8", include_bytes!("../../../../../preview/loom/live.mjs")),
+        "/loom/style.css" => ("text/css; charset=utf-8", include_bytes!("../../../../../preview/loom/style.css")),
         _ => return None,
     })
 }
@@ -116,6 +126,13 @@ pub(super) fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loom_assets() {
+        for path in ["/loom/", "/loom/app.mjs", "/loom/live.mjs", "/loom/tree.mjs", "/loom/style.css"] {
+            assert!(static_file(path).is_some());
+        }
+    }
 
     #[test]
     fn the_page_version_names_every_served_file() {

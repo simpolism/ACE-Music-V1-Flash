@@ -476,7 +476,7 @@ function jump(section) {
   showSongFull(false);
   document.querySelector("."+section).scrollIntoView({block:"start"});
 }
-for(const b of $("take-nav").children) b.onclick=()=>jump(b.dataset.jump);
+for(const b of $("take-nav").children) b.onclick=()=>b.dataset.jump==='loom'?location.assign('/loom/'):jump(b.dataset.jump);
 let draftParent=null, pinned=null, likedOnly=false;
 const takeNo=n=>n?"#"+String(n).padStart(3,"0"):"";
 function branch(id) {
